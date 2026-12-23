@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SolScope V0.1 — Solana Token Research Agent</title>
+<style>
+  :root {
+    --bg: #07090f;
+    --card: #0f1420;
+    --card-2: #141b2b;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #f3f6fc;
+    --muted: #8b98b2;
+    --green: #14f195;
+    --purple: #9945ff;
+    --cyan: #22d3ee;
+    --yellow: #f5b942;
+    --red: #ff5c7a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 420px at 15% -10%, rgba(153, 69, 255, 0.22), transparent 60%),
+      radial-gradient(800px 420px at 88% -5%, rgba(20, 241, 149, 0.16), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 20px 56px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px; margin-bottom: 24px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--purple), var(--green));
+    display: grid; place-items: center; font-weight: 800; color: #06090f; font-size: 18px;
+  }
+  .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .badge {
+    font-size: 11px; padding: 5px 10px; border-radius: 999px;
+    background: rgba(20, 241, 149, 0.1); border: 1px solid rgba(20, 241, 149, 0.35);
+    color: var(--green); font-weight: 600;
+  }
+  .search-panel {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px; margin-bottom: 20px;
+  }
+  .search-row { display: flex; gap: 10px; flex-wrap: wrap; }
+  input[type="text"] {
+    flex: 1; min-width: 240px; padding: 12px 16px; border-radius: 10px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    font-size: 14px; outline: none;
+  }
+  input[type="text"]:focus { border-color: var(--green); }
+  button.primary {
+    padding: 12px 22px; border: none; border-radius: 10px; cursor: pointer;
+    font-weight: 700; font-size: 14px; color: #05080d;
+    background: linear-gradient(90deg, var(--green), var(--cyan));
+  }
+  button.primary:disabled { opacity: 0.6; cursor: wait; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; align-items: center; }
+  .chips span { font-size: 12px; color: var(--muted); }
+  .chip {
+    background: var(--card-2); border: 1px solid var(--border); color: var(--text);
+    padding: 5px 12px; border-radius: 999px; font-size: 12px; cursor: pointer; font-weight: 600;
+  }
+  .chip:hover { border-color: var(--green); color: var(--green); }
+  .status-bar { font-size: 12px; color: var(--muted); margin: 10px 0 18px; min-height: 18px; }
+  .grid-top { display: grid; grid-template-columns: 280px 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 820px) { .grid-top { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 16px; padding: 20px;
+  }
+  .card h2 {
+    margin: 0 0 12px; font-size: 13px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted);
+  }
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+  .gauge {
+    width: 152px; height: 152px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: conic-gradient(var(--green) 0deg, #1d2538 0deg);
+    position: relative;
+  }
+  .gauge::before {
+    content: ""; width: 120px; height: 120px; border-radius: 50%;
+    background: var(--card); position: absolute;
+  }
+  .gauge-inner { position: relative; text-align: center; }
+  .gauge-score { font-size: 40px; font-weight: 800; line-height: 1; }
+  .gauge-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+  .verdict {
+    font-size: 12px; font-weight: 700; padding: 4px 12px; border-radius: 999px;
+    background: rgba(20, 241, 149, 0.14); color: var(--green);
+  }
+  .token-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .token-title { font-size: 22px; font-weight: 800; }
+  .mint { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11px; color: var(--muted); word-break: break-all; }
+  .brief {
+    background: var(--card-2); border-left: 3px solid var(--purple);
+    border-radius: 10px; padding: 14px 16px; font-size: 14px; line-height: 1.6; margin: 12px 0;
+  }
+  .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .btn-sec {
+    background: transparent; border: 1px solid var(--border); color: var(--text);
+    padding: 7px 12px; border-radius: 8px; font-size: 12px; cursor: pointer; text-decoration: none;
+  }
+  .btn-sec:hover { border-color: var(--cyan); color: var(--cyan); }
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  @media (max-width: 820px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+  .metric .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .metric .val { font-size: 22px; font-weight: 800; margin-top: 6px; }
+  .metric .sub { font-size: 12px; margin-top: 4px; color: var(--muted); }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+  .warn { color: var(--yellow); }
+  .grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 820px) { .grid-two { grid-template-columns: 1fr; } }
+  .flag {
+    display: flex; gap: 10px; align-items: flex-start;
+    padding: 10px 12px; border-radius: 10px; background: var(--card-2); margin-bottom: 8px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+  .dot.green { background: var(--green); }
+  .dot.yellow { background: var(--yellow); }
+  .dot.red { background: var(--red); }
+  .flag-title { font-size: 13px; font-weight: 700; }
+  .flag-detail { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .bar-bg { height: 10px; border-radius: 999px; background: rgba(255, 92, 122, 0.45); overflow: hidden; margin: 10px 0 6px; }
+  .bar-fill { height: 100%; background: var(--green); width: 50%; transition: width 0.3s ease; }
+  .kv-row { display: flex; justify-content: space-between; font-size: 13px; padding: 8px 0; border-bottom: 1px solid var(--border); gap: 8px; }
+  .kv-row:last-child { border-bottom: none; }
+  .kv-row .k { color: var(--muted); }
+  .kv-row .v { font-weight: 600; text-align: right; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .err-box {
+    padding: 14px 16px; border-radius: 12px;
+    background: rgba(255, 92, 122, 0.12); border: 1px solid rgba(255, 92, 122, 0.4);
+    color: #ffd0da; margin-bottom: 16px; display: none;
+  }
+  footer { margin-top: 28px; text-align: center; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo">S</div>
+      <div>
+        <h1>SolScope <span style="color:var(--green)">V0.1</span></h1>
+        <p>Live Solana Token Research Agent · Deterministic On-Chain Safety + DEX Intelligence</p>
+      </div>
+    </div>
+    <div class="badge">Winter Challenge · Live Mainnet Data</div>
+  </header>
+
+  <div class="search-panel">
+    <div class="search-row">
+      <input id="q" type="text" placeholder="Enter Solana symbol (JUP, BONK, WIF, PYTH) or SPL mint address..." value="JUP" />
+      <button id="go" class="primary" onclick="runAnalyze()">Analyze Token</button>
+    </div>
+    <div class="chips">
+      <span>Quick test:</span>
+      <button class="chip" onclick="quick('JUP')">JUP</button>
+      <button class="chip" onclick="quick('BONK')">BONK</button>
+      <button class="chip" onclick="quick('WIF')">WIF</button>
+      <button class="chip" onclick="quick('PYTH')">PYTH</button>
+      <button class="chip" onclick="quick('SOL')">SOL</button>
+    </div>
+  </div>
+
+  <div id="err" class="err-box"></div>
+  <div id="status" class="status-bar">Ready. Click Analyze Token to query Solana Mainnet RPC & DexScreener.</div>
+
+  <div id="content" style="display:none;">
+    <div class="grid-top">
+      <div class="card gauge-wrap">
+        <h2>Safety & Liquidity Score</h2>
+        <div id="gauge" class="gauge">
+          <div class="gauge-inner">
+            <div id="score" class="gauge-score">--</div>
+            <div class="gauge-sub">/ 100</div>
+          </div>
+        </div>
+        <div id="verdict" class="verdict">--</div>
+      </div>
+      <div class="card">
+        <div class="token-head">
+          <div id="tokTitle" class="token-title">--</div>
+          <div id="latencyBadge" class="badge">-- ms</div>
+        </div>
+        <div id="mint" class="mint">--</div>
+        <div id="brief" class="brief">--</div>
+        <div class="btn-row">
+          <button class="btn-sec" onclick="copyBrief()">Copy Markdown Brief</button>
+          <a id="solscanLink" class="btn-sec" target="_blank" rel="noopener">Solscan ↗</a>
+          <a id="dexLink" class="btn-sec" target="_blank" rel="noopener">DexScreener ↗</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="metrics">
+      <div class="card metric">
+        <div class="lbl">Price (USD)</div>
+        <div id="mPrice" class="val">--</div>
+        <div id="mChg" class="sub">--</div>
+      </div>
+      <div class="card metric">
+        <div class="lbl">Top-Pool Liquidity</div>
+        <div id="mLiq" class="val">--</div>
+        <div id="mPairs" class="sub">--</div>
+      </div>
+      <div class="card metric">
+        <div class="lbl">24h Volume</div>
+        <div id="mVol" class="val">--</div>
+        <div id="mDexs" class="sub">--</div>
+      </div>
+      <div class="card metric">
+        <div class="lbl">24h Order Flow</div>
+        <div id="mFlow" class="val">--</div>
+        <div class="bar-bg"><div id="buyBar" class="bar-fill"></div></div>
+        <div id="mTxns" class="sub">--</div>
+      </div>
+    </div>
+
+    <div class="grid-two">
+      <div class="card">
+        <h2>On-Chain Safety Checks (Solana RPC)</h2>
+        <div id="onchainRows"></div>
+      </div>
+      <div class="card">
+        <h2>Rule-Based Signals</h2>
+        <div id="flagsList"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Top Solana DEX Pools</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>DEX</th>
+              <th>Pair</th>
+              <th>Price</th>
+              <th>Liquidity</th>
+              <th>24h Volume</th>
+              <th>24h Buys / Sells</th>
+            </tr>
+          </thead>
+          <tbody id="poolsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    SolScope V0.1 · Public RPC + DexScreener · V0.2 Roadmap: Birdeye MCP Server · V0.3 Roadmap: Lantern Local RPC Benchmark
+  </footer>
+</div>
+
+<script>
+let lastData = null;
+
+function fmtUsd(v) {
+  if (!v) return "$0";
+  if (v >= 1e9) return "$" + (v / 1e9).toFixed(2) + "B";
+  if (v >= 1e6) return "$" + (v / 1e6).toFixed(2) + "M";
+  if (v >= 1e3) return "$" + (v / 1e3).toFixed(1) + "K";
+  return "$" + v.toFixed(2);
+}
+
+function fmtPrice(v) {
+  if (!v) return "$0";
+  if (v >= 1) return "$" + v.toFixed(4);
+  return "$" + Number(v).toPrecision(4);
+}
+
+function quick(sym) {
+  document.getElementById("q").value = sym;
+  runAnalyze();
+}
+
+function colorForScore(s) {
+  if (s >= 80) return "#14f195";
+  if (s >= 60) return "#22d3ee";
+  if (s >= 40) return "#f5b942";
+  return "#ff5c7a";
+}
+
+function render(d) {
+  lastData = d;
+  document.getElementById("content").style.display = "block";
+  const sc = d.health_score;
+  const col = colorForScore(sc);
+  document.getElementById("gauge").style.background = `conic-gradient(${col} ${sc * 3.6}deg, #1d2538 0deg)`;
+  document.getElementById("score").textContent = sc;
+  document.getElementById("score").style.color = col;
+  const vd = document.getElementById("verdict");
+  vd.textContent = d.verdict;
+  vd.style.color = col;
+
+  document.getElementById("tokTitle").textContent = `${d.token.name} (${d.token.symbol})`;
+  document.getElementById("mint").textContent = d.token.mint;
+  document.getElementById("brief").textContent = d.brief;
+  document.getElementById("latencyBadge").textContent = `${d.total_latency_ms} ms${d.cached ? " · cached" : ""}`;
+  document.getElementById("solscanLink").href = d.token.solscan_url;
+  document.getElementById("dexLink").href = d.token.dexscreener_url;
+
+  const mk = d.market;
+  document.getElementById("mPrice").textContent = fmtPrice(mk.price_usd);
+  const chgEl = document.getElementById("mChg");
+  chgEl.textContent = `${mk.price_change_24h >= 0 ? "+" : ""}${mk.price_change_24h.toFixed(2)}% (24h)`;
+  chgEl.className = "sub " + (mk.price_change_24h >= 0 ? "pos" : "neg");
+
+  document.getElementById("mLiq").textContent = fmtUsd(mk.total_liquidity_usd);
+  document.getElementById("mPairs").textContent = `${mk.pair_count} Solana pairs found`;
+  document.getElementById("mVol").textContent = fmtUsd(mk.volume_24h_usd);
+  document.getElementById("mDexs").textContent = mk.dex_list.slice(0, 4).join(" · ") || "DEX";
+
+  const tot = mk.txns_24h_buys + mk.txns_24h_sells;
+  const ratio = tot > 0 ? (mk.txns_24h_buys / tot) * 100 : 50;
+  document.getElementById("mFlow").textContent = `${ratio.toFixed(1)}% Buy`;
+  document.getElementById("buyBar").style.width = `${ratio}%`;
+  document.getElementById("mTxns").textContent = `${mk.txns_24h_buys.toLocaleString()} B / ${mk.txns_24h_sells.toLocaleString()} S`;
+
+  const oc = d.onchain;
+  const mintAuth = oc.rpc_account_ok ? (oc.mint_authority ? `Active (${oc.mint_authority.slice(0,8)}...)` : "Revoked ✓") : "RPC Error";
+  const freezeAuth = oc.rpc_account_ok ? (oc.freeze_authority ? `Active (${oc.freeze_authority.slice(0,8)}...)` : "Revoked ✓") : "RPC Error";
+  const top10 = oc.top10_pct !== null ? `${oc.top10_pct.toFixed(2)}%` : "429/403 (Public RPC Limited)";
+  const supply = oc.total_supply ? oc.total_supply.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "N/A";
+  const rows = [
+    ["Mint Authority", mintAuth, oc.rpc_account_ok && !oc.mint_authority ? "pos" : (oc.mint_authority ? "neg" : "warn")],
+    ["Freeze Authority", freezeAuth, oc.rpc_account_ok && !oc.freeze_authority ? "pos" : (oc.freeze_authority ? "neg" : "warn")],
+    ["Top-10 Holder Share", top10, oc.top10_pct !== null ? (oc.top10_pct <= 35 ? "pos" : "warn") : "warn"],
+    ["Total Supply", supply, ""],
+    ["RPC Account Latency", `${oc.rpc_account_latency_ms ?? "N/A"} ms`, ""],
+    ["DexScreener Latency", `${mk.dex_latency_ms} ms`, ""],
+    ["Birdeye MCP Hook", d.birdeye_adapter.mode, "warn"],
+  ];
+  document.getElementById("onchainRows").innerHTML = rows.map(
+    ([k, v, cls]) => `<div class="kv-row"><span class="k">${k}</span><span class="v ${cls}">${v}</span></div>`
+  ).join("");
+
+  document.getElementById("flagsList").innerHTML = d.flags.map(
+    f => `<div class="flag"><div class="dot ${f.level}"></div><div><div class="flag-title">${f.label}</div><div class="flag-detail">${f.detail}</div></div></div>`
+  ).join("");
+
+  document.getElementById("poolsBody").innerHTML = d.pools.map(
+    p => `<tr><td>${p.dex}</td><td>${p.pair}</td><td>${fmtPrice(p.price_usd)}</td><td>${fmtUsd(p.liquidity_usd)}</td><td>${fmtUsd(p.volume_24h_usd)}</td><td>${p.buys_24h} / ${p.sells_24h}</td></tr>`
+  ).join("");
+}
+
+async function runAnalyze() {
+  const q = document.getElementById("q").value.trim();
+  const btn = document.getElementById("go");
+  const err = document.getElementById("err");
+  const st = document.getElementById("status");
+  if (!q) return;
+  err.style.display = "none";
+  btn.disabled = true;
+  st.textContent = `Querying Solana Mainnet RPC & DexScreener for "${q}"...`;
+  try {
+    const r = await fetch(`/api/analyze?q=${encodeURIComponent(q)}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    render(d);
+    st.textContent = `Updated at ${d.analyzed_at} · RPC=${d.onchain.rpc_account_endpoint || "fallback failed"}`;
+  } catch (e) {
+    err.textContent = "Analysis failed: " + e.message;
+    err.style.display = "block";
+    st.textContent = "Request failed.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function copyBrief() {
+  if (!lastData) return;
+  const md = `## SolScope Brief: ${lastData.token.name} (${lastData.token.symbol})\n- Mint: \`${lastData.token.mint}\`\n- Health Score: **${lastData.health_score}/100 (${lastData.verdict})**\n- Price: ${fmtPrice(lastData.market.price_usd)} (${lastData.market.price_change_24h.toFixed(2)}% 24h)\n- Liquidity: ${fmtUsd(lastData.market.total_liquidity_usd)} | 24h Vol: ${fmtUsd(lastData.market.volume_24h_usd)}\n\n${lastData.brief}\n`;
+  navigator.clipboard.writeText(md).then(() => {
+    document.getElementById("status").textContent = "Markdown brief copied to clipboard!";
+  });
+}
+
+document.getElementById("q").addEventListener("keydown", e => {
+  if (e.key === "Enter") runAnalyze();
+});
+runAnalyze();
+</script>
+</body>
+</html>
