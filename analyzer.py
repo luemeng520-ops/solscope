@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""SolScope V0.1 — Real-data Solana Token Research Agent core engine.
+"""SolScope V0.2 — Real-data Solana Token Research Agent core engine.
 
-Pulls 100% live public data (zero API keys, zero exchange credentials touched):
+Pulls 100% live public data (zero API keys required for V0.1/V0.2 base mode):
   - DexScreener API: Solana DEX pairs (Meteora/Raydium/Orca/etc.), price, 24h change,
     24h volume, liquidity, FDV, buys/sells pressure, pair age.
   - Solana Mainnet RPC (with multi-endpoint fallback): mintAuthority, freezeAuthority,
     decimals, total supply, and (when not rate-limited by public RPC) Top-10 holder
     concentration %.
+  - Hybrid Birdeye MCP adapter (learned from Dec 23 Superteam Vietnam x Birdeye Data
+    Liveshop): runs 0-CU free RPC + DexScreener as a pre-filter, and only escalates
+    to Birdeye `get-defi-token_security` (30 CU on mcp.birdeye.so) when public RPC
+    hits HTTP 429/403 or BIRDEYE_ALWAYS=1.
 
 Designed for Superteam Vietnam Build Station: Winter Challenge (Dec 2026 - Jan 2027).
   - V0.1 (Dec 23): Public RPC + DexScreener + deterministic 0-100 Safety Score.
-  - V0.2 (Planned after Dec 23 Birdeye MCP Liveshop): optional Birdeye MCP adapter hook.
+  - V0.2 (Dec 23): Hybrid Birdeye MCP (`get-defi-token_security`, 30 CU) escalation hook.
   - V0.3 (Planned after Dec 28 Lantern workshop): local RPC endpoint benchmarking.
 """
 
@@ -152,14 +156,74 @@ def resolve_query(session: requests.Session, query: str) -> tuple[str, list[dict
     return mint, sol_pairs, dex_ms
 
 
-def birdeye_adapter_status() -> dict[str, Any]:
-    """Hook for V0.2 Birdeye MCP integration (planned after Dec 23 20:30 Liveshop)."""
+def fetch_birdeye_security(
+    session: requests.Session | None,
+    mint: str,
+    rpc_largest_ok: bool,
+) -> dict[str, Any]:
+    """Hybrid 0-CU pre-filter -> 30-CU Birdeye `get-defi-token_security` escalation.
+
+    Mirrors Birdeye MCP Server (`mcp.birdeye.so`) tool schema shown in the
+    Dec 23, 2026 Superteam Vietnam x Birdeye Data Liveshop:
+      - tool: get-defi-token_security
+      - base cost: 30 CU (x-chain: solana)
+    """
     key = os.getenv("BIRDEYE_API_KEY", "").strip()
-    return {
+    force = os.getenv("BIRDEYE_ALWAYS", "").strip() == "1"
+    escalation_needed = not rpc_largest_ok
+
+    base: dict[str, Any] = {
         "enabled": bool(key),
-        "mode": "API_KEY_READY" if key else "HOOK_READY_PENDING_MCP",
-        "note": "Set BIRDEYE_API_KEY or attach Birdeye MCP server in V0.2 to enrich holder history & OHLCV.",
+        "mcp_endpoint": "mcp.birdeye.so",
+        "recommended_mcp_tool": "get-defi-token_security",
+        "estimated_cu": 30,
+        "x_chain": "solana",
+        "escalation_needed": escalation_needed,
+        "called": False,
+        "cu_saved": 0 if (key and (escalation_needed or force)) else 30,
+        "top10_holder_pct": None,
+        "mode": "HOOK_READY_CU_AWARE",
+        "note": (
+            "0-CU free RPC pre-filter passed; Birdeye 30 CU call skipped."
+            if not escalation_needed
+            else "Public RPC rate-limited (429/403). Escalate to mcp.birdeye.so get-defi-token_security (30 CU) or set BIRDEYE_API_KEY."
+        ),
     }
+
+    if not key or not session or not (escalation_needed or force):
+        return base
+
+    try:
+        r = session.get(
+            f"https://public-api.birdeye.so/defi/token_security?address={mint}",
+            headers={"X-API-KEY": key, "x-chain": "solana"},
+            timeout=12,
+        )
+        base["called"] = True
+        base["http_status"] = r.status_code
+        if r.status_code == 200:
+            data = (r.json() or {}).get("data") or {}
+            t10 = data.get("top10HolderPercent")
+            if t10 is not None:
+                val = _safe_float(t10, -1.0)
+                if val >= 0:
+                    # Birdeye returns ratio 0..1 on some endpoints; normalize to percent
+                    base["top10_holder_pct"] = val * 100.0 if val <= 1.0 else val
+            base["creator_address"] = data.get("creatorAddress")
+            base["mode"] = "BIRDEYE_LIVE_ENRICHED"
+            base["cu_saved"] = 0
+            base["note"] = "Enriched via Birdeye token_security (30 CU) after public RPC limit."
+        else:
+            base["mode"] = f"BIRDEYE_HTTP_{r.status_code}"
+    except Exception as e:
+        base["mode"] = "BIRDEYE_ERROR"
+        base["error"] = str(e)[:100]
+    return base
+
+
+def birdeye_adapter_status() -> dict[str, Any]:
+    """Backwards-compatible summary helper for V0.2 Birdeye MCP hybrid mode."""
+    return fetch_birdeye_security(session=None, mint="", rpc_largest_ok=False)
 
 
 def _compute_health_score(
@@ -336,6 +400,10 @@ def analyze_token(query: str) -> dict[str, Any]:
         top_sum = sum(_safe_float(a.get("uiAmountString") or a.get("uiAmount")) for a in accts)
         top10_pct = (top_sum / supply_ui) * 100.0
 
+    birdeye_res = fetch_birdeye_security(session, mint, lar_res["ok"])
+    if top10_pct is None and birdeye_res.get("top10_holder_pct") is not None:
+        top10_pct = float(birdeye_res["top10_holder_pct"])
+
     onchain = {
         "rpc_account_ok": acc_res["ok"],
         "rpc_account_endpoint": acc_res["endpoint"],
@@ -403,7 +471,7 @@ def analyze_token(query: str) -> dict[str, Any]:
     total_ms = int((time.perf_counter() - t_total) * 1000)
 
     return {
-        "version": "0.1.0",
+        "version": "0.2.0",
         "analyzed_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "total_latency_ms": total_ms,
         "token": token,
@@ -414,7 +482,7 @@ def analyze_token(query: str) -> dict[str, Any]:
         "onchain": onchain,
         "market": market,
         "pools": pools[:8],
-        "birdeye_adapter": birdeye_adapter_status(),
+        "birdeye_adapter": birdeye_res,
     }
 
 
@@ -422,7 +490,7 @@ def print_cli_report(data: dict[str, Any]) -> None:
     tok = data["token"]
     oc = data["onchain"]
     mk = data["market"]
-    print(f"\n=== SolScope V0.1 | {tok['name']} ({tok['symbol']}) ===")
+    print(f"\n=== SolScope V0.2 | {tok['name']} ({tok['symbol']}) ===")
     print(f"Mint:    {tok['mint']}")
     print(f"Score:   {data['health_score']}/100 ({data['verdict']}) | Total latency: {data['total_latency_ms']}ms")
     print(f"\nBrief:\n  {data['brief']}")

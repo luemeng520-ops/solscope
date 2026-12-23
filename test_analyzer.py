@@ -91,6 +91,17 @@ class TestSolScopeCore(unittest.TestCase):
         self.assertIn("revoked (safe)", brief)
         self.assertIn("429/403", brief)
 
+    def test_birdeye_hybrid_cu_metadata(self) -> None:
+        meta_limited = analyzer.fetch_birdeye_security(session=None, mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", rpc_largest_ok=False)
+        self.assertEqual(meta_limited["mcp_endpoint"], "mcp.birdeye.so")
+        self.assertEqual(meta_limited["recommended_mcp_tool"], "get-defi-token_security")
+        self.assertEqual(meta_limited["estimated_cu"], 30)
+        self.assertTrue(meta_limited["escalation_needed"])
+
+        meta_ok = analyzer.fetch_birdeye_security(session=None, mint="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263", rpc_largest_ok=True)
+        self.assertFalse(meta_ok["escalation_needed"])
+        self.assertEqual(meta_ok["cu_saved"], 30)
+
 
 if __name__ == "__main__":
     unittest.main()

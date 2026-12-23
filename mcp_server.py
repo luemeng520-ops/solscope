@@ -22,15 +22,16 @@ if str(HERE) not in sys.path:
 from analyzer import PRESET_MINTS, analyze_token, get_rpc_list, get_session  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "solscope", "version": "0.1.0"}
+SERVER_INFO = {"name": "solscope", "version": "0.2.0"}
 
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "analyze_solana_token",
         "description": (
-            "Run deterministic Solana token due diligence using live Mainnet RPC "
-            "(mint/freeze authority, supply, top-10 concentration) and DexScreener DEX pools. "
-            "Returns a 0-100 Safety & Liquidity Health Score and plain-English brief."
+            "Run deterministic Solana token due diligence using the 0-CU free pre-filter "
+            "(live Mainnet RPC + DexScreener pools) with optional escalation to Birdeye MCP "
+            "(`mcp.birdeye.so` -> `get-defi-token_security`, 30 CU) only when public RPC "
+            "hits HTTP 429/403. Returns a 0-100 Safety & Liquidity Health Score and plain-English brief."
         ),
         "inputSchema": {
             "type": "object",

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>SolScope V0.1 — Solana Token Research Agent</title>
+<title>SolScope V0.2 — Solana Token Research Agent</title>
 <style>
   :root {
     --bg: #07090f;
@@ -156,8 +156,8 @@
     <div class="brand">
       <div class="logo">S</div>
       <div>
-        <h1>SolScope <span style="color:var(--green)">V0.1</span></h1>
-        <p>Live Solana Token Research Agent · Deterministic On-Chain Safety + DEX Intelligence</p>
+        <h1>SolScope <span style="color:var(--green)">V0.2</span></h1>
+        <p>Live Solana Token Research Agent · 0-CU Pre-Filter + Birdeye MCP (30 CU) Hybrid</p>
       </div>
     </div>
     <div class="badge">Winter Challenge · Live Mainnet Data</div>
@@ -264,7 +264,7 @@
   </div>
 
   <footer>
-    SolScope V0.1 · Public RPC + DexScreener · V0.2 Roadmap: Birdeye MCP Server · V0.3 Roadmap: Lantern Local RPC Benchmark
+    SolScope V0.2 · 0-CU RPC + DexScreener Pre-Filter · Birdeye MCP (mcp.birdeye.so · 30 CU) Escalation · V0.3 Roadmap: Lantern Local RPC
   </footer>
 </div>
 
@@ -345,7 +345,7 @@ function render(d) {
     ["Total Supply", supply, ""],
     ["RPC Account Latency", `${oc.rpc_account_latency_ms ?? "N/A"} ms`, ""],
     ["DexScreener Latency", `${mk.dex_latency_ms} ms`, ""],
-    ["Birdeye MCP Hook", d.birdeye_adapter.mode, "warn"],
+    ["Birdeye MCP", `${d.birdeye_adapter.recommended_mcp_tool} (${d.birdeye_adapter.estimated_cu} CU) · ${d.birdeye_adapter.escalation_needed ? "ESCALATE" : "SAVED " + d.birdeye_adapter.cu_saved + " CU"}`, "warn"],
   ];
   document.getElementById("onchainRows").innerHTML = rows.map(
     ([k, v, cls]) => `<div class="kv-row"><span class="k">${k}</span><span class="v ${cls}">${v}</span></div>`

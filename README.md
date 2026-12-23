@@ -76,10 +76,20 @@ Logging these real limits honestly is part of our Winter Challenge build log —
 
 ---
 
+## V0.2 Update (Post-Dec 23 Birdeye MCP Liveshop)
+
+After attending **Superteam Vietnam × Birdeye Data's Liveshop** (*Build an AI-Powered Token Research Agent with the Birdeye MCP Server*), we upgraded SolScope from V0.1 to a **CU-aware hybrid architecture**:
+
+- **Slide 7 insight (`mcp.birdeye.so`)**: Birdeye MCP wraps nearly 100 indexed on-chain endpoints with maintained tool names, descriptions, and input schemas so AI agents skip custom wrappers.
+- **Slide 8 insight (`get-defi-token_security`, `30 CU`)**: Every MCP tool call carries a real Compute Unit (CU) cost (e.g., `get-defi-token_security` on Solana costs **30 CU** per call).
+- **SolScope V0.2 pattern**: Run **0-CU** free Mainnet RPC + DexScreener as a first-pass pre-filter; only escalate to Birdeye `get-defi-token_security` (`30 CU`) when public RPC returns HTTP `429`/`403` (or `BIRDEYE_ALWAYS=1`).
+
+---
+
 ## Roadmap
 
 - **V0.1 (Dec 23, 2026)** — Public Solana RPC + DexScreener + deterministic scoring + Web UI + stdio MCP server + unit tests.
-- **V0.2 (Dec 24–26, 2026)** — Integrate learnings from the Dec 23 **Birdeye MCP Liveshop** (`birdeye_adapter` hook already wired).
+- **V0.2 (Dec 23, 2026)** — Hybrid **Birdeye MCP (`mcp.birdeye.so`)** CU-aware escalation adapter (`get-defi-token_security`, 30 CU).
 - **V0.3 (Dec 28–30, 2026)** — Benchmark public RPC vs **Lantern local RPC** using `benchmark_solana_rpc`.
 - **V0.4 (Jan 5–10, 2027)** — Expand security checks based on real case studies from the Jan 5 security workshop.
 
