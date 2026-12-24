@@ -19,10 +19,11 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
-from analyzer import PRESET_MINTS, analyze_token, get_rpc_list, get_session  # noqa: E402
+from analyzer import analyze_token  # noqa: E402
+from rpc_benchmark import run_benchmark, validate_rpc_url  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "solscope", "version": "0.2.0"}
+SERVER_INFO = {"name": "solscope", "version": "0.3.0"}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -47,67 +48,43 @@ TOOLS: list[dict[str, Any]] = [
     {
         "name": "benchmark_solana_rpc",
         "description": (
-            "Benchmark configured Solana RPC endpoints (default public mainnet + publicnode, "
-            "or custom SOLANA_RPC_URL such as a local Lantern RPC) for latency and HTTP 429/403 limits."
+            "Benchmark Solana RPC endpoints (mainnet-beta, publicnode, dRPC, and optional "
+            "custom/local Lantern RPCs) across getSlot, getAccountInfo, getTokenSupply, and "
+            "getTokenLargestAccounts. Returns p50/p95 latency, HTTP 429/403 counts, slot lag, "
+            "speedup vs mainnet-beta, and a Markdown comparison table."
         ),
         "inputSchema": {
             "type": "object",
             "properties": {
                 "mint": {
                     "type": "string",
-                    "description": "Optional SPL mint address to benchmark (defaults to JUP).",
-                }
+                    "description": "Optional token symbol preset (JUP, BONK, WIF) or SPL mint address (defaults to JUP).",
+                },
+                "rounds": {
+                    "type": "integer",
+                    "description": "Number of rounds per endpoint (1-5, default 2).",
+                },
+                "endpoints": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Optional extra RPC URLs to prepend (https:// or loopback http://).",
+                },
             },
         },
     },
 ]
 
 
-def benchmark_rpc(mint: str = "") -> dict[str, Any]:
-    target = mint.strip() or PRESET_MINTS["JUP"]
-    session = get_session()
-    methods = [
-        ("getAccountInfo", [target, {"encoding": "jsonParsed"}]),
-        ("getTokenSupply", [target]),
-        ("getTokenLargestAccounts", [target]),
-    ]
-    results: list[dict[str, Any]] = []
-    for endpoint in get_rpc_list():
-        ep_rows: list[dict[str, Any]] = []
-        for method, params in methods:
-            t0 = time.perf_counter()
-            try:
-                r = session.post(
-                    endpoint,
-                    json={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
-                    headers={"Content-Type": "application/json"},
-                    timeout=12,
-                )
-                ms = int((time.perf_counter() - t0) * 1000)
-                has_error = False
-                if r.status_code == 200:
-                    has_error = "error" in r.json()
-                ep_rows.append(
-                    {
-                        "method": method,
-                        "status": r.status_code,
-                        "latency_ms": ms,
-                        "ok": r.status_code == 200 and not has_error,
-                    }
-                )
-            except Exception as e:
-                ms = int((time.perf_counter() - t0) * 1000)
-                ep_rows.append(
-                    {
-                        "method": method,
-                        "status": None,
-                        "latency_ms": ms,
-                        "ok": False,
-                        "error": str(e)[:100],
-                    }
-                )
-        results.append({"endpoint": endpoint, "checks": ep_rows})
-    return {"mint": target, "endpoints": results}
+def benchmark_rpc(
+    mint: str = "",
+    rounds: int = 2,
+    endpoints: list[str] | None = None,
+) -> dict[str, Any]:
+    if endpoints:
+        for url in endpoints:
+            if not validate_rpc_url(str(url)):
+                raise ValueError(f"Invalid RPC URL (must be https:// or loopback http://): {url}")
+    return run_benchmark(mint=mint, rounds=rounds, endpoints=endpoints)
 
 
 def _write_msg(msg: dict[str, Any]) -> None:
@@ -158,7 +135,11 @@ def handle_request(req: dict[str, Any]) -> dict[str, Any] | None:
                     },
                 }
             if name == "benchmark_solana_rpc":
-                data = benchmark_rpc(str(args.get("mint", "")))
+                raw_eps = args.get("endpoints")
+                ep_list = [str(u).strip() for u in raw_eps if str(u).strip()] if isinstance(raw_eps, list) else None
+                raw_rounds = args.get("rounds", 2)
+                rounds = max(1, min(5, int(raw_rounds))) if raw_rounds is not None else 2
+                data = benchmark_rpc(str(args.get("mint", "")), rounds=rounds, endpoints=ep_list)
                 return {
                     "jsonrpc": "2.0",
                     "id": req_id,

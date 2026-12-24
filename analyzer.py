@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""SolScope V0.2 — Real-data Solana Token Research Agent core engine.
+"""SolScope V0.3 — Real-data Solana Token Research Agent core engine.
 
-Pulls 100% live public data (zero API keys required for V0.1/V0.2 base mode):
+Pulls 100% live public data (zero API keys required for V0.1/V0.2/V0.3 base mode):
   - DexScreener API: Solana DEX pairs (Meteora/Raydium/Orca/etc.), price, 24h change,
     24h volume, liquidity, FDV, buys/sells pressure, pair age.
   - Solana Mainnet RPC (with multi-endpoint fallback): mintAuthority, freezeAuthority,
@@ -15,7 +15,7 @@ Pulls 100% live public data (zero API keys required for V0.1/V0.2 base mode):
 Designed for Superteam Vietnam Build Station: Winter Challenge (Dec 2026 - Jan 2027).
   - V0.1 (Dec 23): Public RPC + DexScreener + deterministic 0-100 Safety Score.
   - V0.2 (Dec 23): Hybrid Birdeye MCP (`get-defi-token_security`, 30 CU) escalation hook.
-  - V0.3 (Planned after Dec 28 Lantern workshop): local RPC endpoint benchmarking.
+  - V0.3 (Dec 24): Multi-endpoint Solana RPC Benchmark Arena (`rpc_benchmark.py`).
 """
 
 from __future__ import annotations
@@ -60,15 +60,25 @@ def get_session() -> requests.Session:
     ).strip()
     if proxy and proxy.lower() != "none":
         s.proxies.update({"http": proxy, "https": proxy})
-    s.headers.update({"User-Agent": "SolScope/0.1 (Winter Challenge)"})
+    s.headers.update({"User-Agent": "SolScope/0.3 (Winter Challenge)"})
     return s
 
 
 def get_rpc_list() -> list[str]:
+    rpcs: list[str] = []
     custom = os.getenv("SOLANA_RPC_URL", "").strip()
     if custom:
-        return [custom] + [r for r in DEFAULT_RPCS if r != custom]
-    return list(DEFAULT_RPCS)
+        rpcs.append(custom)
+    multi = os.getenv("SOLANA_RPC_URLS", "").strip()
+    if multi:
+        for part in multi.split(","):
+            ep = part.strip()
+            if ep and ep not in rpcs:
+                rpcs.append(ep)
+    for d in DEFAULT_RPCS:
+        if d not in rpcs:
+            rpcs.append(d)
+    return rpcs
 
 
 def _rpc_call(session: requests.Session, method: str, params: list[Any]) -> dict[str, Any]:
@@ -471,7 +481,7 @@ def analyze_token(query: str) -> dict[str, Any]:
     total_ms = int((time.perf_counter() - t_total) * 1000)
 
     return {
-        "version": "0.2.0",
+        "version": "0.3.0",
         "analyzed_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
         "total_latency_ms": total_ms,
         "token": token,
@@ -490,7 +500,7 @@ def print_cli_report(data: dict[str, Any]) -> None:
     tok = data["token"]
     oc = data["onchain"]
     mk = data["market"]
-    print(f"\n=== SolScope V0.2 | {tok['name']} ({tok['symbol']}) ===")
+    print(f"\n=== SolScope V0.3 | {tok['name']} ({tok['symbol']}) ===")
     print(f"Mint:    {tok['mint']}")
     print(f"Score:   {data['health_score']}/100 ({data['verdict']}) | Total latency: {data['total_latency_ms']}ms")
     print(f"\nBrief:\n  {data['brief']}")
@@ -509,7 +519,7 @@ def print_cli_report(data: dict[str, Any]) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="SolScope V0.1 — Solana Token Research Agent")
+    parser = argparse.ArgumentParser(description="SolScope V0.3 — Solana Token Research Agent")
     parser.add_argument("query", help="Token symbol (e.g. JUP, BONK, WIF) or Solana SPL mint address")
     parser.add_argument("--json", action="store_true", help="Print JSON output")
     args = parser.parse_args()

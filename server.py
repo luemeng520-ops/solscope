@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Zero-dependency HTTP demo server for SolScope V0.1.
+"""Zero-dependency HTTP demo server for SolScope V0.3.
 
-Serves the web dashboard and live /api/analyze endpoint on http://127.0.0.1:8787
-with a short 30-second in-memory cache so repeated lookups during demos are snappy.
+Serves the web dashboard, live /api/analyze endpoint, and /api/benchmark RPC Arena
+on http://127.0.0.1:8787 with a short 30-second in-memory cache for /api/analyze.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
 from analyzer import analyze_token  # noqa: E402
+from rpc_benchmark import run_benchmark, validate_rpc_url  # noqa: E402
 
 INDEX_PATH = HERE / "index.html"
 CACHE_TTL_SEC = 30
@@ -48,7 +49,35 @@ class SolScopeHandler(BaseHTTPRequestHandler):
             return
 
         if parsed.path == "/api/health":
-            self._send_json(200, {"ok": True, "service": "SolScope", "version": "0.1.0"})
+            self._send_json(200, {"ok": True, "service": "SolScope", "version": "0.3.0"})
+            return
+
+        if parsed.path == "/api/benchmark":
+            qs = urllib.parse.parse_qs(parsed.query)
+            mint = (qs.get("mint") or ["JUP"])[0].strip() or "JUP"
+            raw_rounds = (qs.get("rounds") or ["2"])[0].strip()
+            try:
+                rounds = max(1, min(5, int(raw_rounds)))
+            except ValueError:
+                self._send_json(400, {"error": "Invalid 'rounds' parameter (expected integer 1..5)"})
+                return
+            custom_rpc = (qs.get("custom_rpc") or [""])[0].strip()
+            custom_list: list[str] | None = None
+            if custom_rpc:
+                if not validate_rpc_url(custom_rpc):
+                    self._send_json(
+                        400,
+                        {"error": "Invalid custom_rpc URL. Only https:// or loopback http:// (127.0.0.1 / localhost) endpoints are allowed."},
+                    )
+                    return
+                custom_list = [custom_rpc]
+            try:
+                data = run_benchmark(mint=mint, rounds=rounds, endpoints=custom_list)
+                self._send_json(200, data)
+            except ValueError as e:
+                self._send_json(400, {"error": str(e)})
+            except Exception as e:
+                self._send_json(502, {"error": str(e)})
             return
 
         if parsed.path == "/api/analyze":
@@ -84,7 +113,7 @@ def main() -> int:
     host = "127.0.0.1"
     port = 8787
     server = ThreadingHTTPServer((host, port), SolScopeHandler)
-    print(f"SolScope V0.1 dashboard running at http://{host}:{port}", flush=True)
+    print(f"SolScope V0.3 dashboard running at http://{host}:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>SolScope V0.2 — Solana Token Research Agent</title>
+<title>SolScope V0.3 — Solana Token Research Agent & RPC Benchmark Arena</title>
 <style>
   :root {
     --bg: #07090f;
@@ -147,6 +147,46 @@
     background: rgba(255, 92, 122, 0.12); border: 1px solid rgba(255, 92, 122, 0.4);
     color: #ffd0da; margin-bottom: 16px; display: none;
   }
+  .tab-bar {
+    display: flex; gap: 8px; margin-bottom: 18px;
+    border-bottom: 1px solid var(--border); padding-bottom: 10px;
+  }
+  .tab-btn {
+    background: transparent; border: 1px solid transparent; color: var(--muted);
+    padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    background: rgba(20, 241, 149, 0.12); border-color: rgba(20, 241, 149, 0.4);
+    color: var(--green);
+  }
+  .bench-cards {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 14px; margin-bottom: 16px;
+  }
+  .ep-title {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 12px; font-weight: 700; word-break: break-all; margin-bottom: 8px;
+  }
+  .ep-kpi { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; }
+  .lat-bar-bg { height: 8px; border-radius: 999px; background: #1d2538; overflow: hidden; margin: 8px 0; }
+  .lat-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+  .pill-ok {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(20, 241, 149, 0.14); color: var(--green);
+  }
+  .pill-warn {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(245, 185, 66, 0.16); color: var(--yellow);
+  }
+  .pill-err {
+    display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: rgba(255, 92, 122, 0.16); color: var(--red);
+  }
+  select.round-sel {
+    padding: 12px 12px; border-radius: 10px; background: var(--bg);
+    border: 1px solid var(--border); color: var(--text); font-size: 13px; outline: none;
+  }
   footer { margin-top: 28px; text-align: center; font-size: 12px; color: var(--muted); }
 </style>
 </head>
@@ -156,12 +196,19 @@
     <div class="brand">
       <div class="logo">S</div>
       <div>
-        <h1>SolScope <span style="color:var(--green)">V0.2</span></h1>
-        <p>Live Solana Token Research Agent · 0-CU Pre-Filter + Birdeye MCP (30 CU) Hybrid</p>
+        <h1>SolScope <span style="color:var(--green)">V0.3</span></h1>
+        <p>Live Solana Token Research Agent · 0-CU Pre-Filter + Birdeye MCP + RPC Benchmark Arena</p>
       </div>
     </div>
     <div class="badge">Winter Challenge · Live Mainnet Data</div>
   </header>
+
+  <div class="tab-bar">
+    <button id="tabBtnResearch" class="tab-btn active" onclick="switchTab('research')">Token Research</button>
+    <button id="tabBtnBench" class="tab-btn" onclick="switchTab('bench')">RPC Benchmark Arena (V0.3)</button>
+  </div>
+
+  <div id="tabResearch">
 
   <div class="search-panel">
     <div class="search-row">
@@ -262,14 +309,162 @@
       </div>
     </div>
   </div>
+  </div>
+
+  <div id="tabBench" style="display:none;">
+    <div class="search-panel">
+      <div class="search-row">
+        <input id="bMint" type="text" placeholder="Token symbol (JUP, BONK, WIF) or SPL mint address..." value="JUP" style="max-width:220px;" />
+        <input id="bCustom" type="text" placeholder="http://127.0.0.1:8899 (Lantern Local RPC / custom HTTPS)" />
+        <select id="bRounds" class="round-sel" title="Benchmark rounds">
+          <option value="1">1 round</option>
+          <option value="2" selected>2 rounds</option>
+          <option value="3">3 rounds</option>
+        </select>
+        <button id="bGo" class="primary" onclick="runBench()">Run Live Benchmark</button>
+      </div>
+      <div class="chips">
+        <span>Mint presets:</span>
+        <button class="chip" onclick="bQuick('JUP')">JUP</button>
+        <button class="chip" onclick="bQuick('BONK')">BONK</button>
+        <button class="chip" onclick="bQuick('WIF')">WIF</button>
+        <span style="margin-left:auto;"></span>
+        <button class="btn-sec" onclick="copyBenchMd()">Copy Markdown Table</button>
+      </div>
+    </div>
+    <div id="bErr" class="err-box"></div>
+    <div id="bStatus" class="status-bar">Ready. Compare api.mainnet-beta.solana.com, publicnode, dRPC, and an optional local Lantern RPC.</div>
+    <div id="bContent" style="display:none;">
+      <div id="bCards" class="bench-cards"></div>
+      <div class="card">
+        <h2>Per-Method Latency & Rate-Limit Matrix</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Endpoint</th>
+                <th>getSlot</th>
+                <th>getAccountInfo</th>
+                <th>getTokenSupply</th>
+                <th>getTokenLargestAccounts</th>
+              </tr>
+            </thead>
+            <tbody id="bMatrixBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <footer>
-    SolScope V0.2 · 0-CU RPC + DexScreener Pre-Filter · Birdeye MCP (mcp.birdeye.so · 30 CU) Escalation · V0.3 Roadmap: Lantern Local RPC
+    SolScope V0.3 · 0-CU RPC + DexScreener Pre-Filter · Birdeye MCP (30 CU) · RPC Benchmark Arena (Lantern-Ready)
   </footer>
 </div>
 
 <script>
 let lastData = null;
+let lastBench = null;
+
+function switchTab(which) {
+  const isRes = which === "research";
+  document.getElementById("tabResearch").style.display = isRes ? "block" : "none";
+  document.getElementById("tabBench").style.display = isRes ? "none" : "block";
+  document.getElementById("tabBtnResearch").className = "tab-btn" + (isRes ? " active" : "");
+  document.getElementById("tabBtnBench").className = "tab-btn" + (!isRes ? " active" : "");
+}
+
+function bQuick(sym) {
+  document.getElementById("bMint").value = sym;
+}
+
+function fmtMethodBadge(info) {
+  if (!info) return '<span class="pill-warn">—</span>';
+  const st = info.last_status || "ERR";
+  const p50 = info.p50_ms !== null ? `${info.p50_ms} ms` : "N/A";
+  if (info.ok_count === info.total_count && info.total_count > 0) {
+    return `<span class="pill-ok">200 · ${p50}</span>`;
+  }
+  if (info.rate_limited) {
+    return `<span class="pill-err">${st} · ${info.ok_count}/${info.total_count}</span>`;
+  }
+  return `<span class="pill-warn">${st} · ${info.ok_count}/${info.total_count}</span>`;
+}
+
+function renderBench(d) {
+  lastBench = d;
+  document.getElementById("bContent").style.display = "block";
+  const eps = d.endpoints || [];
+  const maxP95 = Math.max(200, ...eps.map(e => e.p95_ms || e.p50_ms || 0));
+
+  document.getElementById("bCards").innerHTML = eps.map(e => {
+    const shortEp = e.endpoint.replace(/^https?:\/\//, "");
+    const p50 = e.p50_ms !== null ? e.p50_ms : null;
+    const widthPct = p50 !== null ? Math.min(100, Math.max(6, Math.round((p50 / maxP95) * 100))) : 100;
+    const barCol = e.rate_limit_count > 0 ? "#ff5c7a" : (p50 !== null && p50 < 600 ? "#14f195" : (p50 !== null && p50 < 1500 ? "#22d3ee" : "#f5b942"));
+    const spdBadge = e.speedup_vs_mainnet !== null ? `<span class="badge">${e.speedup_vs_mainnet}x vs mainnet</span>` : "";
+    const lagTxt = e.slot_lag !== null ? `${e.slot_lag} slots` : "N/A";
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
+        <div class="ep-title">${shortEp}</div>
+        ${spdBadge}
+      </div>
+      <div class="lat-bar-bg"><div class="lat-bar-fill" style="width:${widthPct}%;background:${barCol};"></div></div>
+      <div class="ep-kpi"><span class="k" style="color:var(--muted)">Latency (p50 / p95)</span><strong>${p50 ?? "N/A"} ms / ${e.p95_ms ?? "N/A"} ms</strong></div>
+      <div class="ep-kpi"><span class="k" style="color:var(--muted)">Success Rate</span><strong class="${e.success_rate_pct === 100 ? "pos" : (e.success_rate_pct >= 50 ? "warn" : "neg")}">${e.success_rate_pct}% (${e.ok_count}/${e.total_count})</strong></div>
+      <div class="ep-kpi"><span class="k" style="color:var(--muted)">429 / 403 Limits</span><strong class="${e.rate_limit_count === 0 ? "pos" : "neg"}">${e.rate_limit_count}</strong></div>
+      <div class="ep-kpi"><span class="k" style="color:var(--muted)">Slot Lag</span><strong>${lagTxt}</strong></div>
+    </div>`;
+  }).join("");
+
+  document.getElementById("bMatrixBody").innerHTML = eps.map(e => {
+    const shortEp = e.endpoint.replace(/^https?:\/\//, "");
+    const bm = e.by_method || {};
+    return `<tr>
+      <td style="font-family:ui-monospace,Consolas,monospace;font-size:12px;">${shortEp}</td>
+      <td>${fmtMethodBadge(bm.getSlot)}</td>
+      <td>${fmtMethodBadge(bm.getAccountInfo)}</td>
+      <td>${fmtMethodBadge(bm.getTokenSupply)}</td>
+      <td>${fmtMethodBadge(bm.getTokenLargestAccounts)}</td>
+    </tr>`;
+  }).join("");
+}
+
+async function runBench() {
+  const mint = document.getElementById("bMint").value.trim() || "JUP";
+  const custom = document.getElementById("bCustom").value.trim();
+  const rounds = document.getElementById("bRounds").value;
+  const btn = document.getElementById("bGo");
+  const err = document.getElementById("bErr");
+  const st = document.getElementById("bStatus");
+  err.style.display = "none";
+  btn.disabled = true;
+  st.textContent = `Benchmarking Solana RPC endpoints for ${mint} (${rounds} round(s))...`;
+  try {
+    const params = new URLSearchParams({ mint, rounds });
+    if (custom) params.set("custom_rpc", custom);
+    const r = await fetch(`/api/benchmark?${params.toString()}`);
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
+    renderBench(d);
+    st.textContent = `Completed at ${d.benchmarked_at} · ${d.endpoints.length} endpoints × ${d.rounds} round(s) × ${d.methods.length} methods`;
+  } catch (e) {
+    err.textContent = "Benchmark failed: " + e.message;
+    err.style.display = "block";
+    st.textContent = "Benchmark failed.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function copyBenchMd() {
+  if (!lastBench || !lastBench.markdown_report) {
+    document.getElementById("bStatus").textContent = "Run a benchmark first to copy the Markdown table.";
+    return;
+  }
+  navigator.clipboard.writeText(lastBench.markdown_report).then(() => {
+    document.getElementById("bStatus").textContent = "Benchmark Markdown table copied to clipboard!";
+  });
+}
 
 function fmtUsd(v) {
   if (!v) return "$0";
